@@ -1,0 +1,54 @@
+name: eval-second-model
+
+on:
+  workflow_dispatch:
+
+jobs:
+  reasoner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      DEEPSEEK_BASE_URL: https://api.deepseek.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: task/eeg-montage-recovery
+
+      - name: Install uv and BenchFlow
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          uv tool install --python 3.12 benchflow
+          bench --version
+
+      - name: Run WITHOUT skill (reasoner)
+        continue-on-error: true
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          bench run tasks/eeg-montage-recovery \
+            --agent opencode \
+            --model deepseek/deepseek-reasoner \
+            --sandbox docker \
+            --max-cost-usd 1 \
+            --trials 3
+
+      - name: Run WITH skill (reasoner)
+        continue-on-error: true
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          bench run tasks/eeg-montage-recovery \
+            --agent opencode \
+            --model deepseek/deepseek-reasoner \
+            --skill-mode with-skill \
+            --skills-dir tasks/eeg-montage-recovery/environment/skills/ \
+            --sandbox docker \
+            --max-cost-usd 1 \
+            --trials 3
+
+      - name: Summarise
+        if: always()
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          bench results jobs/ 2>/dev/null || true
